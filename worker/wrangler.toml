@@ -1,24 +1,19 @@
 # Cloudflare Worker 설정
 # 참고: https://developers.cloudflare.com/workers/configuration/
 
-name = "toolfit-api"
+name = "golueai-api"
 main = "index.js"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
-# ─── 비밀 환경변수 (wrangler secret 명령으로 등록) ─────────────────────────
-# wrangler secret put ANTHROPIC_API_KEY
-# → 입력 창이 뜨면 Anthropic API 키 붙여넣기
+account_id = "b7d7a9ae9bbd0bcf24f0c82010535830"
 
-# ─── KV 캐싱 (선택사항, 없어도 동작) ──────────────────────────────────────
-# 아래 KV를 사용하려면:
-#   1. wrangler kv namespace create TOOLFIT_KV
-#   2. 출력된 id를 아래에 붙여넣기
-#   3. 주석 해제
-#
-# [[kv_namespaces]]
-# binding = "TOOLFIT_KV"
-# id = "여기에_KV_NAMESPACE_ID_입력"
+# ─── KV (추천 결과 저장 + rate limit) ───────────────────────────────────────
+# 생성 명령: wrangler kv namespace create GOLEU_KV
+# 출력된 id를 아래 id에 붙여넣고 배포: wrangler deploy
+[[kv_namespaces]]
+binding = "GOLEU_KV"
+id = "b1d085accbe849c8ab1dd8ad8c4a0eac"
 
 # ─── 개발 서버 설정 ────────────────────────────────────────────────────────
 [dev]
