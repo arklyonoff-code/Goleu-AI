@@ -148,6 +148,7 @@ function trafficSource() {
     else if (raw.includes("threads")) src = "threads";
     else if (raw.includes("linkedin") || raw === "lnkd.in") src = "linkedin";
     else if (raw.includes("google")) src = "google";
+    else if (raw.includes("ycombinator") || raw === "hn") src = "hn";
     else if (raw.includes("chatgpt") || raw.includes("openai") || raw.includes("perplexity") || raw.includes("claude")) src = "ai_search";
     else src = "other";
   } catch { /* ignore */ }
@@ -166,6 +167,19 @@ export function countEvent(name) {
     if (navigator.sendBeacon) navigator.sendBeacon(`${COUNTER_URL}/e`, new Blob([body], { type: "text/plain" }));
     else fetch(`${COUNTER_URL}/e`, { method: "POST", body, keepalive: true, headers: { "Content-Type": "text/plain" } });
   } catch { /* 집계 실패는 무시 */ }
+}
+
+// 공유 링크를 복사한 계산기 조건을 익명으로 저장한다 (숫자 조건 + 유입 채널만, 같은 조건은 세션당 1회)
+export function saveScenario(scn) {
+  if (typeof window === "undefined" || !COUNTER_URL || import.meta.env.DEV) return;
+  const body = JSON.stringify({ ...scn, src: trafficSource() });
+  const key = `goleu_scn_${body}`;
+  if (sessionGet(key)) return;
+  sessionSet(key, "1");
+  try {
+    if (navigator.sendBeacon) navigator.sendBeacon(`${COUNTER_URL}/scenario`, new Blob([body], { type: "text/plain" }));
+    else fetch(`${COUNTER_URL}/scenario`, { method: "POST", body, keepalive: true, headers: { "Content-Type": "text/plain" } });
+  } catch { /* 저장 실패는 무시 */ }
 }
 
 // --- 이벤트 발송 ---

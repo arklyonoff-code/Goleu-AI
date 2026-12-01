@@ -15,7 +15,7 @@ const ext = (href, label) => <a href={href} target="_blank" rel="noopener norefe
 const CONTENT = {
   ko: {
     title: "개인정보처리방침",
-    updated: "최종 업데이트: 2026년 11월 24일",
+    updated: "최종 업데이트: 2026년 12월 1일",
     back: "돌아가기",
     terms: "이용약관 보기",
     start: "서비스 시작하기 →",
@@ -29,6 +29,7 @@ const CONTENT = {
           [<b key="b">결과 저장 시</b>, ": \"내 결과 저장하기\"를 클릭하면 입력값과 추천 결과가 Cloudflare KV에 30일간 저장됩니다. 이름, 이메일 등 개인 식별 정보는 포함되지 않습니다."],
           [<b key="b">익명 이용 횟수</b>, ": 방문, 계산기 사용, 스택 추천 이동 같은 주요 동작을 날짜 · 동작 · 유입 경로(예: reddit, direct)별 횟수로만 셉니다. 사용자 ID, IP, 쿠키 등 개인을 구분하는 값은 보내거나 저장하지 않으며, 180일 후 자동 삭제됩니다."],
           [<b key="b">AI 스택 추천 · LLM 비용 계산기 입력값</b>, ": 앱 설명 한 줄, 사용자 수, 요청 수, 토큰 수 등은 추천과 계산에만 쓰이며 서버에 저장하지 않습니다. 계산기 조건은 공유를 위해 페이지 주소(URL)에 담깁니다."],
+          [<b key="b">공유한 계산기 조건</b>, ": LLM 비용 계산기에서 \"이 조건 링크 복사\"를 누르면, 그 조건의 숫자(사용 유형, 하루 요청·작업 수, 턴 수, 토큰 수, 캐시 적중률, 호스팅 필터)와 유입 경로, 날짜만 익명으로 저장해 기본값과 비용 모델 개선에 씁니다. IP, 사용자 ID, 쿠키 등 개인을 구분하는 값은 함께 보내거나 저장하지 않으며, 1년 후 자동 삭제됩니다."],
           [<b key="b">출시 알림 신청 시 (선택)</b>, ": \"가격이 바뀌면 알려드릴까요?\"에서 직접 입력하고 동의한 이메일 주소와 선택한 관심 항목, 화면 언어, 신청 위치, 신청 일시를 수집합니다. 남용 방지를 위해 신청 요청의 IP 주소를 하루 동안 횟수 집계에만 사용하며, 이메일과 함께 저장하지 않습니다."],
         ],
         after: ["출시 알림을 신청하지 않는 한 이메일 주소, 이름, 전화번호 등 개인 식별 정보는 수집하지 않습니다."],
@@ -100,7 +101,7 @@ const CONTENT = {
   },
   en: {
     title: "Privacy Policy",
-    updated: "Last updated: November 24, 2026",
+    updated: "Last updated: December 1, 2026",
     back: "Back",
     terms: "Terms of Service",
     start: "Get started →",
@@ -114,6 +115,7 @@ const CONTENT = {
           [<b key="b">Saved results</b>, ": if you click \"Save my results\", your inputs and the recommendation are stored in Cloudflare KV for 30 days. They contain no name, email or other identifying information."],
           [<b key="b">Anonymous usage counts</b>, ": we count key actions such as visits, calculator use and clicks through to the stack recommender, only as totals per day, action and traffic source (e.g. reddit, direct). No user ID, IP address, cookie or other value that could tell people apart is sent or stored, and counts are deleted after 180 days."],
           [<b key="b">AI stack recommender and LLM cost calculator inputs</b>, ": your one-line app description, user counts, request counts and token counts are used only for the recommendation and calculation and are not stored on our servers. Calculator settings are placed in the page URL so you can share them."],
+          [<b key="b">Shared calculator settings</b>, ": when you click \"Copy link to these settings\" in the LLM cost calculator, we anonymously store only the numbers in those settings (use case, requests or tasks per day, turns, token counts, cache hit rate, host filter), the traffic source and the date, to improve our defaults and cost model. No IP address, user ID, cookie or other value that could tell people apart is sent or stored with them, and they are deleted after one year."],
           [<b key="b">Launch alerts (optional)</b>, ": if you sign up under \"Want a heads-up when prices change?\", we collect the email address you enter and agree to share, the options you pick, your interface language, where you signed up, and when. To prevent abuse, the IP address of the sign-up request is used only to count requests for one day and is not stored with your email."],
         ],
         after: ["Unless you sign up for launch alerts, we do not collect email addresses, names, phone numbers or other identifying information."],

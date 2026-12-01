@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { Button, Collapse, InputNumber, Segmented, Slider, Table, Tag } from "antd";
 import { PRICES, USE_CASES, effectivePrice, taskCost } from "./lib/ai-stack.js";
 import { useLanguage } from "./lib/LanguageContext";
-import { trackEvent } from "./lib/analytics";
+import { saveScenario, trackEvent } from "./lib/analytics";
 import Waitlist from "./components/Waitlist";
 
 const T = {
@@ -28,6 +28,7 @@ const T = {
     verdict: (c, b, p) => `이 조건에서 가장 싼 선택은 ${c}예요. 균형 등급 최저가는 ${b}, 고가 등급 최저가는 ${p}예요.`,
     perMonth: (v) => `월 ${v}`, offPeak: "비혼잡 시간",
     toBuild: "이 조건으로 전체 스택 보기 →", copy: "이 조건 링크 복사", copied: "복사했어요",
+    copyNote: "링크를 복사하면 이 조건의 숫자만 익명으로 저장돼 기본값 개선에 쓰여요.",
     resTitle: "데이터를 미국에서 처리하면 얼마 더 드나",
     resModel: "모델", resOfficial: "공식 API", resUs: "미국 처리", resPremium: "추가 비용",
     resSameRegion: "공식 API가 미국 리전 제공", resNote: "같은 모델을 중국 업체 공식 API와 미국 호스팅(Together AI)으로 썼을 때의 월 비용 차이입니다. 지금 입력한 조건 기준이며, 공식 API의 실제 처리 위치는 확인하지 않았습니다.",
@@ -58,6 +59,7 @@ const T = {
     verdict: (c, b, p) => `Cheapest at these settings: ${c}. Cheapest balanced-tier: ${b}. Cheapest premium-tier: ${p}.`,
     perMonth: (v) => `${v}/mo`, offPeak: "off-peak",
     toBuild: "See the full stack for these settings →", copy: "Copy link to these settings", copied: "Copied",
+    copyNote: "Copying the link anonymously saves only these numbers, to improve the defaults.",
     resTitle: "What does keeping data in the US cost?",
     resModel: "Model", resOfficial: "Official API", resUs: "US path", resPremium: "Premium",
     resSameRegion: "official API offers a US region", resNote: "Monthly cost of the same model via the vendor's official API vs a US host (Together AI), at your current settings. We haven't verified where the official APIs process data.",
@@ -143,6 +145,10 @@ export default function LlmCost() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
       trackEvent("llm_cost_copy_link", { preset });
+      saveScenario({
+        p: preset, d: calc.tasksPerDay || 0, n: calc.turns || 1, s: calc.start || 0,
+        g: calc.perTurn || 0, c: Math.round((calc.hit || 0) * 100), o: calc.out || 0, h: hostScope === "us" ? "us" : "all",
+      });
     } catch { /* 클립보드 권한이 없으면 주소창 복사로 대신한다 */ }
   };
 
@@ -284,6 +290,9 @@ export default function LlmCost() {
               <Button type="primary">{t.toBuild}</Button>
             </Link>
             <Button onClick={copyLink}>{copied ? t.copied : t.copy}</Button>
+          </div>
+          <div style={{ marginTop: 8, fontSize: 12, color: "var(--text-muted)" }}>
+            {t.copyNote} <Link to="/privacy">{ko ? "개인정보처리방침" : "Privacy"}</Link>
           </div>
         </div>
       )}

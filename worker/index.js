@@ -1100,7 +1100,7 @@ const EVENT_NAMES = new Set([
   "visit", "llm_cost_preset", "llm_cost_advanced_open", "llm_cost_copy_link", "llm_cost_shared_open",
   "funnel_to_goleu", "ai_stack_recommended", "affiliate_click", "waitlist_submit",
 ]);
-const EVENT_SOURCES = new Set(["direct", "reddit", "threads", "linkedin", "google", "ai_search", "other"]);
+const EVENT_SOURCES = new Set(["direct", "reddit", "threads", "linkedin", "google", "ai_search", "hn", "other"]);
 const EVENT_TTL_SEC = 60 * 60 * 24 * 180; // 180일 보관
 
 async function handleEvent(request, env, origin) {
@@ -1115,6 +1115,63 @@ async function handleEvent(request, env, origin) {
   const count = parseInt((await env.GOLEU_KV.get(key)) || "0", 10);
   await env.GOLEU_KV.put(key, String(count + 1), { expirationTtl: EVENT_TTL_SEC });
   return new Response(null, { status: 204, headers: corsHeaders(origin) });
+}
+
+// ─── 공유된 계산기 시나리오 (/scenario, /scenarios) ─────────────────────────
+// "이 조건 링크 복사"를 누른 조건만 받는다. 숫자 조건 + 유입 채널만 저장하고 IP·ID는 받지도 저장하지도 않는다.
+// 남용·KV 쓰기 한도 대비: 값 범위를 자르고, 하루 전체 저장 건수를 SCENARIO_DAILY_CAP으로 막는다.
+const SCENARIO_PRESETS = new Set(["chat", "rag", "agent", "coding", "extract", "generate"]);
+const SCENARIO_DAILY_CAP = 300;
+const SCENARIO_TTL_SEC = 60 * 60 * 24 * 365; // 1년 보관
+
+function clampInt(v, max) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : null;
+}
+
+async function handleScenario(request, env, origin) {
+  const ok = new Response(null, { status: 204, headers: corsHeaders(origin) });
+  if (!env.GOLEU_KV) return ok;
+  let b = {};
+  try { b = JSON.parse(await request.text()); } catch { return ok; }
+  if (!SCENARIO_PRESETS.has(b.p)) return ok;
+  const scn = {
+    p: b.p, d: clampInt(b.d, 1e9), n: clampInt(b.n, 10000), s: clampInt(b.s, 2e6),
+    g: clampInt(b.g, 2e6), c: clampInt(b.c, 100), o: clampInt(b.o, 2e6), h: b.h === "us" ? "us" : "all",
+  };
+  if (Object.values(scn).some((v) => v === null)) return ok;
+  let src = String(b.src || "direct").toLowerCase();
+  scn.src = EVENT_SOURCES.has(src) ? src : "other";
+  const day = new Date().toISOString().slice(0, 10);
+  const capKey = `scncap:${day}`;
+  const used = parseInt((await env.GOLEU_KV.get(capKey)) || "0", 10);
+  if (used >= SCENARIO_DAILY_CAP) return ok;
+  await Promise.all([
+    env.GOLEU_KV.put(`scn:${day}:${crypto.randomUUID()}`, JSON.stringify(scn), { expirationTtl: SCENARIO_TTL_SEC }),
+    env.GOLEU_KV.put(capKey, String(used + 1), { expirationTtl: 172800 }),
+  ]);
+  return ok;
+}
+
+// 조회: curl -H "Authorization: Bearer $STATS_TOKEN" https://<worker>/scenarios?days=30
+async function handleScenarios(request, env, origin) {
+  const auth = request.headers.get("Authorization") || "";
+  if (!env.STATS_TOKEN || auth !== `Bearer ${env.STATS_TOKEN}`) return jsonResponse({ error: "unauthorized" }, 401, origin);
+  const days = Math.min(365, Math.max(1, parseInt(new URL(request.url).searchParams.get("days") || "30", 10)));
+  const since = new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
+  const items = [];
+  let cursor;
+  do {
+    const page = await env.GOLEU_KV.list({ prefix: "scn:", cursor });
+    for (const { name: key } of page.keys) {
+      const day = key.split(":")[1];
+      if (day < since) continue;
+      const v = await env.GOLEU_KV.get(key, "json");
+      if (v) items.push({ day, ...v });
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return jsonResponse({ since, days, count: items.length, items }, 200, origin);
 }
 
 // 조회: curl -H "Authorization: Bearer $STATS_TOKEN" https://<worker>/stats?days=14
@@ -1140,7 +1197,8 @@ async function handleStats(request, env, origin) {
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
   const waitlist = (await env.GOLEU_KV.list({ prefix: "waitlist:" })).keys.length;
-  return jsonResponse({ since, days, totals, byDay, waitlist }, 200, origin);
+  const scenarios = (await env.GOLEU_KV.list({ prefix: "scn:" })).keys.length;
+  return jsonResponse({ since, days, totals, byDay, waitlist, scenarios }, 200, origin);
 }
 
 // ─── 메인 핸들러 ─────────────────────────────────────────────────────────────
@@ -1180,6 +1238,14 @@ export default {
 
     if (path === "/e" && request.method === "POST") {
       return await handleEvent(request, env, origin);
+    }
+
+    if (path === "/scenario" && request.method === "POST") {
+      return await handleScenario(request, env, origin);
+    }
+
+    if (path === "/scenarios" && request.method === "GET") {
+      return await handleScenarios(request, env, origin);
     }
 
     if (path === "/stats" && request.method === "GET") {
