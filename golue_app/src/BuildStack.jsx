@@ -1,5 +1,6 @@
 // AI 빌더 스택 추천 (/build): 한 줄 설명 + 규모 + 우선순위 → Worker /ai-stack
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button, Input, Segmented, Card, Alert, Tag } from "antd";
 import { useLanguage } from "./lib/LanguageContext";
 import { trackEvent } from "./lib/analytics";
@@ -31,6 +32,8 @@ const T = {
     affiliate: "일부 링크는 제휴 링크입니다. 추천 순서는 제휴 여부와 무관합니다.",
     error: "추천을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
     empty: "설명을 한 줄 입력해 주세요.",
+    toCalcTop: "모델별 LLM 비용만 비교하고 싶다면 → LLM 비용 계산기",
+    toCalc: "이 LLM 비용은 사용자 수 기준 추정이에요. 하루 요청 수·토큰·캐시로 정확히 계산하기 →",
   },
   en: {
     title: "Describe the AI app you want to build in one line",
@@ -49,6 +52,8 @@ const T = {
     affiliate: "Some links are affiliate links. Rankings are not affected by affiliate status.",
     error: "Couldn't load a recommendation. Please try again.",
     empty: "Please describe your app in one line.",
+    toCalcTop: "Just want to compare LLM costs by model? → LLM cost calculator",
+    toCalc: "This LLM cost is a user-count estimate. Calculate it from your requests, tokens and caching →",
   },
 };
 
@@ -135,7 +140,10 @@ export default function BuildStack() {
   return (
     <div style={{ maxWidth: 640, margin: "0 auto", padding: "48px 20px" }}>
       <h1 style={{ fontSize: 26, marginBottom: 8 }}>{t.title}</h1>
-      <p style={{ color: "#666", marginBottom: 24 }}>{t.sub}</p>
+      <p style={{ color: "#666", marginBottom: 8 }}>{t.sub}</p>
+      <p style={{ marginBottom: 24, fontSize: 14 }}>
+        <Link to="/llm-cost" onClick={() => trackEvent("build_to_calc", { from: "top" })}>{t.toCalcTop}</Link>
+      </p>
 
       <Input.TextArea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t.placeholder} autoSize={{ minRows: 2, maxRows: 4 }} maxLength={300} />
 
@@ -163,6 +171,11 @@ export default function BuildStack() {
           <div style={{ fontSize: 32, fontWeight: 700 }}>{usd(result.cost.total)}<span style={{ fontSize: 14, color: "#888" }}> / mo</span></div>
 
           <Row label={t.llm} name={`${result.llm.name} (${result.llm.vendor})`} value={result.cost.llm} note={`$${result.llm.input} / $${result.llm.output} per 1M tokens${result.llm.note ? ` · ${noteText(result.llm.note, lang === "ko")}` : ""}`} href={link(result.llm)} />
+          {!result.assumptions.fromCalc && (
+            <p style={{ fontSize: 13, margin: "4px 0 8px" }}>
+              <Link to={`/llm-cost?p=${encodeURIComponent(result.useCase.id)}`} onClick={() => trackEvent("build_to_calc", { from: "result", use_case: result.useCase.id })}>{t.toCalc}</Link>
+            </p>
+          )}
           {result.alternativeLlm && <Row label={t.alt} name={`${result.alternativeLlm.name} (${result.alternativeLlm.vendor})`} value={result.alternativeLlm.monthly} href={link(result.alternativeLlm)} />}
           <Row label={t.framework} name={result.framework} />
           {result.vectorDb && <Row label={t.vector} name={result.vectorDb.name} value={result.cost.vectorDb} note={noteText(result.vectorDb.note, lang === "ko")} href={link(result.vectorDb)} />}
