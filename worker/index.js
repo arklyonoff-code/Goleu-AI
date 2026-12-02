@@ -1098,7 +1098,7 @@ async function handleWaitlist(request, env, origin) {
 // KV 무료 플랜은 하루 쓰기 한도가 있어 프론트에서 세션당 이벤트 1회로 줄여 보낸다.
 const EVENT_NAMES = new Set([
   "visit", "llm_cost_preset", "llm_cost_advanced_open", "llm_cost_copy_link", "llm_cost_shared_open",
-  "funnel_to_goleu", "ai_stack_recommended", "affiliate_click", "waitlist_submit", "build_to_calc",
+  "funnel_to_goleu", "ai_stack_recommended", "affiliate_click", "waitlist_submit", "build_to_calc", "home_to_calc",
 ]);
 const EVENT_SOURCES = new Set(["direct", "reddit", "threads", "linkedin", "google", "ai_search", "hn", "other"]);
 const EVENT_TTL_SEC = 60 * 60 * 24 * 180; // 180일 보관

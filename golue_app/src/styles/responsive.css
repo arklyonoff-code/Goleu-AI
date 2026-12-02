@@ -453,6 +453,10 @@ header:has(> .r-page-header) {
     gap: 8px;
   }
 
+  .r-landing-nav-link {
+    display: none;
+  }
+
   .r-landing-cta-short {
     padding: 0 12px !important;
     font-size: 13px !important;

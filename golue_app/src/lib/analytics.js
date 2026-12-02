@@ -127,7 +127,7 @@ export function initAnalytics() {
 // 개인을 구분하는 값(ID, IP, 쿠키)은 보내지 않는다. 같은 세션의 같은 이벤트는 한 번만 센다(KV 무료 쓰기 한도 보호).
 const COUNTER_EVENTS = new Set([
   "visit", "llm_cost_preset", "llm_cost_advanced_open", "llm_cost_copy_link", "llm_cost_shared_open",
-  "funnel_to_goleu", "ai_stack_recommended", "affiliate_click", "waitlist_submit", "build_to_calc",
+  "funnel_to_goleu", "ai_stack_recommended", "affiliate_click", "waitlist_submit", "build_to_calc", "home_to_calc",
 ]);
 const COUNTER_URL = (import.meta.env.VITE_WORKER_URL || "").trim().replace(/\/$/, "");
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { trackEvent, Events } from "./lib/analytics";
 import { MaterialIcon } from "./components/MaterialIcon";
 import { useLanguage } from "./lib/LanguageContext";
@@ -223,6 +223,10 @@ export default function Landing() {
             </span>
           </div>
           <div className="r-landing-header-actions" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <Link to="/llm-cost" className="r-landing-nav-link" onClick={() => trackEvent("home_to_calc", { from: "header" })}
+              style={{ fontSize: 14, fontWeight: 600, color: "var(--text-secondary)", textDecoration: "none", whiteSpace: "nowrap" }}>
+              {t("navCalc")}
+            </Link>
             <LangToggle />
             <ThemeToggle dark={dark} onToggle={() => setDark(d => !d)} />
             <button
@@ -292,6 +296,14 @@ export default function Landing() {
               >
                 {t("btnStartFree")}
               </button>
+              <Link to="/llm-cost" onClick={() => trackEvent("home_to_calc", { from: "hero" })}
+                style={{
+                  height: 56, padding: "0 28px", borderRadius: 14, display: "inline-flex", alignItems: "center",
+                  border: "1px solid var(--border-default)", background: "var(--bg-surface)",
+                  color: "var(--text-primary)", fontWeight: 700, fontSize: 16, textDecoration: "none",
+                }}>
+                {t("btnCalc")}
+              </Link>
               <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--text-muted)" }}>
                 {t("noSignup")}
               </span>
@@ -339,6 +351,41 @@ export default function Landing() {
                   }}>{item.tag}</span>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="r-divider-wrap">
+        <div style={{ height: 1, background: "var(--border-subtle)" }} />
+      </div>
+
+      <section className="r-section">
+        <div style={{ ...s.inner }}>
+          <div style={{
+            background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-card)",
+            padding: "40px 36px", display: "flex", gap: 32, flexWrap: "wrap", alignItems: "center",
+          }}>
+            <div style={{ flex: "1 1 360px", minWidth: 0 }}>
+              <span style={s.sectionLabel}>LLM COST CALCULATOR</span>
+              <h2 style={{ ...s.h2, marginBottom: 12 }}>{t("calcTitle")}</h2>
+              <p style={{ ...s.bodyText, margin: 0 }}>{t("calcDesc")}</p>
+            </div>
+            <div style={{ flex: "1 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+              {["calcB1", "calcB2", "calcB3"].map((k) => (
+                <div key={k} style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 15, color: "var(--text-primary)", lineHeight: 1.5 }}>
+                  <MaterialIcon name="check_circle" size={20} color="#6366f1" fill={1} />
+                  <span>{t(k)}</span>
+                </div>
+              ))}
+              <Link to="/llm-cost" onClick={() => trackEvent("home_to_calc", { from: "section" })}
+                style={{
+                  marginTop: 8, alignSelf: "flex-start", height: 48, padding: "0 24px", borderRadius: 12,
+                  display: "inline-flex", alignItems: "center", background: "var(--gradient-accent)",
+                  color: "#fff", fontWeight: 700, fontSize: 15, textDecoration: "none",
+                }}>
+                {t("btnCalc")}
+              </Link>
             </div>
           </div>
         </div>
