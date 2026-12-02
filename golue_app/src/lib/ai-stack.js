@@ -4,7 +4,9 @@
  *
  * Goleu AI — AI 빌더 스택 추천 엔진 (규칙 기반, 외부 AI API 호출 없음)
  *
- * 입력:  { description, mau, priority, lang }
+ * 입력:  { description, mau, priority, lang, preset?, calc? }
+ *   preset, calc  LLM 비용 계산기에서 넘어온 경우: 프리셋 id 와 계산기 조건 { tasksPerDay, turns, start, perTurn, hit, out }.
+ *                 있으면 LLM 비용을 계산기와 같은 taskCost 로 계산해 두 화면의 숫자가 같게 한다.
  *   description  만들고 싶은 것 한 줄 (ko/en)
  *   mau          월 활성 사용자 수 (100 | 1000 | 10000 | 100000)
  *   priority     "cost" | "balanced" | "quality"
@@ -186,12 +188,14 @@ function llmCost(model, requests, uc) {
   return round((requests * uc.inTok / 1e6) * m.input + (requests * uc.outTok / 1e6) * m.output);
 }
 
-function pickLlm(useCase, priority, today) {
+// cost(model): 있으면 실제 월 비용으로, 없으면 단가 합으로 같은 등급 안의 순서를 정한다
+function pickLlm(useCase, priority, today, cost) {
   let tier = priority === "cost" ? "economy" : priority === "quality" ? "premium" : "balanced";
   if (useCase === "agent" && tier === "economy") tier = "balanced"; // 여러 단계 도구 호출은 저가 모델에서 실패가 잦다
   const candidates = PRICES.llms.filter((m) => m.tier === tier && m.recommend !== false).map((m) => effectivePrice(m, today));
   // 같은 등급 안에서는 더 싼 쪽을 기본으로, 다른 하나를 대안으로
-  const sorted = [...candidates].sort((a, b) => (a.input + a.output) - (b.input + b.output));
+  const key = cost || ((m) => m.input + m.output);
+  const sorted = [...candidates].sort((a, b) => key(a) - key(b));
   return { primary: sorted[0], alternative: sorted[1] || null, tier };
 }
 
@@ -218,6 +222,19 @@ function pickHosting(requests, useCase) {
   return { ...h.paid, cost: round(h.paid.monthly + (over / 1e6) * h.paid.overPerMillion) };
 }
 
+// 계산기 조건을 검증한다. 하나라도 이상하면 null (기존 MAU 방식으로 계산)
+function sanitizeCalc(c) {
+  if (!c || typeof c !== "object") return null;
+  const n = (v, max) => { const x = Number(v); return Number.isFinite(x) && x >= 0 && x <= max ? x : null; };
+  const out = { tasksPerDay: n(c.tasksPerDay, 1e9), turns: n(c.turns, 10000), start: n(c.start, 2e6), perTurn: n(c.perTurn, 2e6), hit: n(c.hit, 1), out: n(c.out, 2e6) };
+  if (Object.values(out).some((v) => v === null) || out.turns < 1) return null;
+  out.turns = Math.round(out.turns);
+  return out;
+}
+const MAU_STEPS = [100, 1000, 10000, 100000];
+const nearestStep = (users) => MAU_STEPS.reduce((best, v) =>
+  Math.abs(Math.log10(Math.max(users, 1) / v)) < Math.abs(Math.log10(Math.max(users, 1) / best)) ? v : best);
+
 export function recommendAiStack(input = {}) {
   const lang = input.lang === "en" ? "en" : "ko";
   const mau = [100, 1000, 10000, 100000].includes(Number(input.mau)) ? Number(input.mau) : 1000;
@@ -226,16 +243,23 @@ export function recommendAiStack(input = {}) {
   const language = input.language === "typescript" ? "typescript" : "python";
   const today = /^\d{4}-\d{2}-\d{2}$/.test(input.today || "") ? input.today : new Date().toISOString().slice(0, 10);
 
-  const useCase = classify(description);
+  const calc = sanitizeCalc(input.calc);
+  const preset = calc && USE_CASES[input.preset] ? input.preset : null;
+  const useCase = preset ? (USE_CASES[preset].buildAs || preset) : classify(description);
   const uc = USE_CASES[useCase];
-  const requests = mau * uc.reqPerUser;
+  // 계산기에서 왔으면 요청 수와 LLM 비용을 계산기와 똑같이 계산한다. 서버 규모(MAU)는 요청 수에서 가장 가까운 단계로만 쓴다
+  const requests = calc ? Math.round(calc.tasksPerDay * calc.turns * 30) : mau * uc.reqPerUser;
+  const scale = calc ? nearestStep(requests / uc.reqPerUser) : mau;
+  const monthlyOf = calc
+    ? (m) => round(taskCost(m, calc).total * calc.tasksPerDay * 30)
+    : (m) => llmCost(m, requests, uc);
 
-  const { primary, alternative, tier } = pickLlm(useCase, priority, today);
-  const vectorDb = pickVectorDb(useCase, mau);
-  const hosting = language === "python" ? pickRailway(mau) : pickHosting(requests, useCase);
+  const { primary, alternative, tier } = pickLlm(useCase, priority, today, calc ? monthlyOf : null);
+  const vectorDb = pickVectorDb(useCase, scale);
+  const hosting = language === "python" ? pickRailway(scale) : pickHosting(requests, useCase);
 
-  const llmMonthly = llmCost(primary, requests, uc);
-  const altMonthly = alternative ? llmCost(alternative, requests, uc) : null;
+  const llmMonthly = monthlyOf(primary);
+  const altMonthly = alternative ? monthlyOf(alternative) : null;
   const vectorMonthly = vectorDb ? vectorDb.monthly : 0;
   const total = round(llmMonthly + vectorMonthly + hosting.cost);
 
@@ -248,7 +272,10 @@ export function recommendAiStack(input = {}) {
     vectorDb: vectorDb ? { ...vectorDb, sourceUrl: PRICES.sources[vectorDb.src] } : null,
     hosting: { ...hosting, sourceUrl: PRICES.sources[hosting.src] },
     cost: { llm: llmMonthly, vectorDb: vectorMonthly, hosting: hosting.cost, total, currency: "USD" },
-    assumptions: { mau, requestsPerUser: uc.reqPerUser, requests, inputTokens: uc.inTok, outputTokens: uc.outTok, priority, language, today },
+    assumptions: calc
+      ? { fromCalc: true, preset, requests, mau: scale, tasksPerDay: calc.tasksPerDay, turns: calc.turns,
+          avgInput: Math.round(taskCost(primary, calc).avgInput), outputTokens: calc.out, hit: calc.hit, priority, language, today }
+      : { mau, requestsPerUser: uc.reqPerUser, requests, inputTokens: uc.inTok, outputTokens: uc.outTok, priority, language, today },
     asOf: PRICES.asOf,
     sources: PRICES.sources,
     hasAffiliate: [primary, alternative, vectorDb, hosting].some((x) => x && x.affiliate),

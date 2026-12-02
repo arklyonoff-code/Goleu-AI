@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Collapse, InputNumber, Segmented, Slider, Table, Tag } from "antd";
-import { PRICES, USE_CASES, effectivePrice, taskCost } from "./lib/ai-stack.js";
+import { PRICES, USE_CASES, effectivePrice, priceForPrompt, taskCost } from "./lib/ai-stack.js";
 import { useLanguage } from "./lib/LanguageContext";
 import { saveScenario, trackEvent } from "./lib/analytics";
 import Waitlist from "./components/Waitlist";
@@ -14,15 +14,16 @@ const T = {
     sub: "용도를 고르면 캐시까지 반영한 주요 모델의 월 비용을 한 번에 비교합니다. 세부 값은 고급 설정에서 바꿀 수 있어요.",
     preset: "용도 프리셋", perDayReq: "하루 요청 수", perDayTask: "하루 작업 수",
     model: "모델", tier: "등급", price: "가격 (입력/출력, 1M 토큰)", monthly: "월 비용",
-    perReq: "요청당", perTask: "작업당", cacheShareCol: "캐시 비중",
+    perReq: "요청 1,000건당", perTask: "작업 1,000건당", cacheShareCol: "캐시 비중",
     tiers: { economy: "저가", balanced: "균형", premium: "고가" },
     advanced: "고급 설정 (토큰 · 캐시)",
     turns: "작업당 턴(요청) 수", start: "시작 컨텍스트 (매 요청 앞의 시스템 프롬프트·도구 정의)", perTurn: "턴당 새 입력 (사용자 메시지·도구 결과·검색 문서)",
     hit: "캐시 적중률 (이미 보낸 부분이 캐시에서 읽히는 비율)", out: "턴당 출력 토큰",
-    summaryReq: (inp, g, d) => `요청당 입력 ${inp.toLocaleString()} 토큰 (그중 새 입력 ${g.toLocaleString()}) · 하루 ${d.toLocaleString()}건 = 월 ${(d * 30).toLocaleString()}건 · 예: 사용자 ${d.toLocaleString()}명이 하루 1번씩`,
-    summaryTask: (n, g, avg, req) => `작업 1건 = ${n.toLocaleString()}턴 · 턴당 새 입력 ${g.toLocaleString()} 토큰 · 요청당 평균 입력 ${avg.toLocaleString()} 토큰 → 하루 요청 ${req.toLocaleString()}건`,
+    summaryReq: (inp, g, d) => `요청당 입력 ${inp.toLocaleString("en-US")} 토큰 (그중 새 입력 ${g.toLocaleString("en-US")}) · 하루 ${d.toLocaleString("en-US")}건 = 월 ${(d * 30).toLocaleString("en-US")}건 · 예: 사용자 ${d.toLocaleString("en-US")}명이 하루 1번씩`,
+    summaryTask: (n, g, avg, req) => `작업 1건 = ${n.toLocaleString("en-US")}턴 · 턴당 새 입력 ${g.toLocaleString("en-US")} 토큰 · 요청당 평균 입력 ${avg.toLocaleString("en-US")} 토큰 → 하루 요청 ${req.toLocaleString("en-US")}건`,
     cacheNote: "이미 보낸 부분은 적중률만큼 캐시 읽기 단가, 나머지는 캐시 쓰기 단가로 계산해요. 여러 턴 작업의 새 입력은 다음 턴에 다시 쓰이므로 캐시 쓰기 단가, 1턴 작업의 새 입력은 입력 단가예요. 쓰기 할증이 없는 제공자는 입력 단가로, 적중률 0은 캐시를 쓰지 않는 것으로 계산해요. 기본값은 가정이에요.",
     noCache: "캐시 없음", cachedRead: "캐시 읽기",
+    longPrice: (over, p) => `${(over / 1000).toLocaleString("en-US")}K 토큰 초과 요청: ${p}`,
     hostFilter: "제공처", hostAll: "전체", hostUs: "미국 업체·미국 리전만",
     hostNote: "같은 오픈 웨이트 모델도 중국 업체 공식 API와 미국 호스팅(Together AI)의 가격이 다를 수 있어 나눠서 보여줍니다. 공식 API의 실제 처리 위치는 확인하지 않았습니다.",
     verdict: (c, b, p) => `이 조건에서 가장 싼 선택은 ${c}예요. 균형 등급 최저가는 ${b}, 고가 등급 최저가는 ${p}예요.`,
@@ -45,15 +46,16 @@ const T = {
     sub: "Pick a use case to compare the monthly cost of major models, caching included. Fine-tune the details under Advanced.",
     preset: "Preset", perDayReq: "Requests per day", perDayTask: "Tasks per day",
     model: "Model", tier: "Tier", price: "Price (in/out per 1M tokens)", monthly: "Monthly cost",
-    perReq: "Per request", perTask: "Per task", cacheShareCol: "Cache share",
+    perReq: "Per 1K requests", perTask: "Per 1K tasks", cacheShareCol: "Cache share",
     tiers: { economy: "Economy", balanced: "Balanced", premium: "Premium" },
     advanced: "Advanced (tokens · caching)",
     turns: "Turns (requests) per task", start: "Starting context (system prompt, tool definitions sent every request)", perTurn: "New input per turn (user message, tool results, retrieved docs)",
     hit: "Cache hit rate (share of already-sent context read from cache)", out: "Output tokens per turn",
-    summaryReq: (inp, g, d) => `${inp.toLocaleString()} input tokens per request (${g.toLocaleString()} new) · ${d.toLocaleString()}/day = ${(d * 30).toLocaleString()}/month · e.g. ${d.toLocaleString()} users, once a day each`,
-    summaryTask: (n, g, avg, req) => `1 task = ${n.toLocaleString()} turns · ${g.toLocaleString()} new input tokens per turn · ${avg.toLocaleString()} avg input per request → ${req.toLocaleString()} requests/day`,
+    summaryReq: (inp, g, d) => `${inp.toLocaleString("en-US")} input tokens per request (${g.toLocaleString("en-US")} new) · ${d.toLocaleString("en-US")}/day = ${(d * 30).toLocaleString("en-US")}/month · e.g. ${d.toLocaleString("en-US")} users, once a day each`,
+    summaryTask: (n, g, avg, req) => `1 task = ${n.toLocaleString("en-US")} turns · ${g.toLocaleString("en-US")} new input tokens per turn · ${avg.toLocaleString("en-US")} avg input per request → ${req.toLocaleString("en-US")} requests/day`,
     cacheNote: "Already-sent context is billed at the cache-read rate for the hit share and at the cache-write rate for the rest. New input in multi-turn tasks is re-sent next turn, so it's billed as a cache write; in single-turn tasks it's billed as normal input. Providers without a write premium use the input rate, and a 0% hit rate means no caching. Defaults are assumptions.",
     noCache: "no caching", cachedRead: "cache read",
+    longPrice: (over, p) => `requests over ${(over / 1000).toLocaleString("en-US")}K tokens: ${p}`,
     hostFilter: "Provider", hostAll: "All", hostUs: "US companies / US regions only",
     hostNote: "Open-weight models are listed twice: the vendor's official API and a US host (Together AI), since prices can differ. We haven't verified where the official APIs process data.",
     verdict: (c, b, p) => `Cheapest at these settings: ${c}. Cheapest balanced-tier: ${b}. Cheapest premium-tier: ${p}.`,
@@ -90,7 +92,12 @@ const intParam = (q, k, max) => {
   const n = Number(q.get(k));
   return q.has(k) && Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n) : null;
 };
-const usd = (n) => `$${n.toLocaleString(undefined, { maximumFractionDigits: n < 10 ? 2 : 0 })}`;
+// 숫자 형식은 브라우저 언어와 상관없이 하나로 고정 (소수점 쉼표 혼용 방지). 아주 작은 금액도 $0 으로 뭉개지 않는다
+const usd = (n) => {
+  if (!n) return "$0";
+  if (n < 0.01) return `$${n.toLocaleString("en-US", { maximumSignificantDigits: 2 })}`;
+  return `$${n.toLocaleString("en-US", { minimumFractionDigits: n < 10 ? 2 : 0, maximumFractionDigits: n < 10 ? 2 : 0 })}`;
+};
 
 export default function LlmCost() {
   const { lang } = useLanguage();
@@ -133,9 +140,12 @@ export default function LlmCost() {
   }, [urlReady, preset, calc, hostScope]);
 
   const buildAs = USE_CASES[preset].buildAs || preset;
+  // 스택 페이지가 계산기와 같은 숫자를 쓰도록 조건 전체를 넘긴다 (mau 는 조건을 못 읽는 경우의 대비용)
   const buildHref = `/build?${new URLSearchParams({
     desc: BUILD_DESC[buildAs][ko ? "ko" : "en"],
     mau: nearestMau((requestsPerDay * 30) / USE_CASES[buildAs].reqPerUser),
+    p: preset, d: calc.tasksPerDay || 0, n: calc.turns || 1, s: calc.start || 0,
+    g: calc.perTurn || 0, c: Math.round((calc.hit || 0) * 100), o: calc.out || 0,
     from: "llm-cost",
   })}`;
 
@@ -176,6 +186,7 @@ export default function LlmCost() {
           cacheRead: m.cacheRead,
           offPeak: Boolean(m.offPeak),
           longContext: c.longContext,
+          longPrice: c.longContext ? (() => { const p = priceForPrompt(m, c.maxInput); const tier = (m.tiers || []).filter((x) => c.maxInput > x.over).sort((a, b) => b.over - a.over)[0]; return tier ? { over: tier.over, text: `$${p.input} / $${p.output}` } : null; })() : null,
           usRegionOfficial: Boolean(m.usRegionOfficial),
           note: m.note,
           unit: c.total,
@@ -217,8 +228,8 @@ export default function LlmCost() {
   const columns = [
     { title: t.model, dataIndex: "name", render: (v, r) => <div><b>{v}</b><div style={{ fontSize: 12, color: "#888" }}>{r.vendor}{r.host ? ` · ${noteText(r.host, ko)}` : ""}{r.longContext ? ` · ${t.longTag}` : r.note ? ` · ${noteText(r.note, ko)}` : ""}</div></div> },
     { title: t.tier, dataIndex: "tier", responsive: ["md"], render: (v) => <Tag color={TIER_COLOR[v]}>{t.tiers[v]}</Tag> },
-    { title: t.price, dataIndex: "price", responsive: ["lg"], render: (v, r) => <div>{v}<div style={{ fontSize: 12, color: "#888" }}>{r.cacheRead != null ? `${t.cachedRead} $${r.cacheRead}` : t.noCache}</div></div> },
-    { title: multiTurn ? t.perTask : t.perReq, dataIndex: "unit", align: "right", responsive: ["sm"], render: (v) => usd(v) },
+    { title: t.price, dataIndex: "price", responsive: ["lg"], render: (v, r) => <div>{v}<div style={{ fontSize: 12, color: "#888" }}>{r.cacheRead != null ? `${t.cachedRead} $${r.cacheRead}` : t.noCache}</div>{r.longPrice && <div style={{ fontSize: 12, color: "#b45309" }}>{t.longPrice(r.longPrice.over, r.longPrice.text)}</div>}</div> },
+    { title: multiTurn ? t.perTask : t.perReq, dataIndex: "unit", align: "right", responsive: ["sm"], render: (v) => usd(v * 1000) },
     { title: t.cacheShareCol, dataIndex: "cacheShare", align: "right", responsive: ["sm"], render: (v) => (v > 0 ? `${Math.round(v * 100)}%` : "—") },
     { title: t.monthly, dataIndex: "monthly", align: "right", render: (v) => <b>{usd(v)}</b> },
   ];
@@ -235,9 +246,13 @@ export default function LlmCost() {
       <p style={{ color: "#666", marginBottom: 24 }}>{t.sub}</p>
 
       <div style={field}>{t.preset}</div>
-      <div style={{ overflowX: "auto" }}>
-        <Segmented value={preset} onChange={applyPreset}
-          options={Object.entries(USE_CASES).map(([k, v]) => ({ label: v.label[ko ? "ko" : "en"], value: k }))} />
+      {/* 좁은 화면에서도 모든 프리셋이 보이도록 줄바꿈 (가로 스크롤은 숨은 항목을 놓치기 쉬움) */}
+      <div role="group" aria-label={t.preset} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {Object.entries(USE_CASES).map(([k, v]) => (
+          <Button key={k} type={preset === k ? "primary" : "default"} aria-pressed={preset === k} onClick={() => applyPreset(k)}>
+            {v.label[ko ? "ko" : "en"]}
+          </Button>
+        ))}
       </div>
       {USE_CASES[preset].source && <p style={{ fontSize: 12, color: "#888", marginTop: 6 }}>{noteText(USE_CASES[preset].source, ko)}</p>}
 
